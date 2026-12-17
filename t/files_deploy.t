@@ -19,16 +19,21 @@ use System::Tasks;
 my $F    = 'System::Tasks::Type::files_deploy';
 my $root = tempdir( CLEANUP => 1 );
 $System::Tasks::Type::files_deploy::ROOT = $root;
+
+my ( $uid, $gid ) = ( $EUID, ( split( ' ', $EGID ) )[0] );
+my $user  = getpwuid($uid);
+my $group = getgrgid($gid);
+
+# BSDs give new files and dirs the group of their parent dir, and tempdir is
+# under /tmp, often group wheel. Giving the root our group means everything
+# made under it has the group the tests expect.
+chown( $uid, $gid, $root ) or die( "could not chown $root: $OS_ERROR" );
 make_path( "$root/etc/nginx", "$root/etc/other", "$root/real" );
 write_file( "$root/etc/nginx/nginx.conf", "worker_processes 1;\n" );
 chmod( 0640, "$root/etc/nginx/nginx.conf" );
 write_file( "$root/etc/nginx/old.conf", "x\n" );
 write_file( "$root/etc/other/x",        "y\n" );
 symlink( "$root/real", "$root/etc/nginx/link" );
-
-my ( $uid, $gid ) = ( $EUID, ( split( ' ', $EGID ) )[0] );
-my $user  = getpwuid($uid);
-my $group = getgrgid($gid);
 
 # Builds the config of the files given, with their content as base64.
 my $deploy = sub {
